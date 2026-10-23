@@ -10,7 +10,7 @@ This repository gathers the assignments, reports, presentations and source code 
 
 ```text
 UCA_IoT/
-├── 
+├── > 🚧 This repository is a work in progress. Content will be added as the course progresses.
 └── README.md
 ```
 
