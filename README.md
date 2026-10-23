@@ -1,4 +1,4 @@
-# UCA_IoT
+# IoTProject
 
 Coursework and projects for the **Internet of Things** course of the Official Master's Degree in Research in Systems and Computer Engineering (*Máster Universitario en Investigación en Ingeniería de Sistemas y de la Computación*) at the [University of Cádiz (UCA)](https://esingenieria.uca.es/docencia/masteres/muiisc/).
 
