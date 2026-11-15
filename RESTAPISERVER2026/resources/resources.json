@@ -1,0 +1,38 @@
+{
+	"conveyor": {
+		"name": "servurg",
+		"description": "sensors and actuators.",
+		"port": 8484,
+		"sensors": [
+			{
+				"name": "S1",
+				"description": "Barcode reader at the entry.",
+				"unit": "code",
+				"value": "-",
+				"count": 0
+			},
+			{
+				"name": "S2",
+				"description": "Barcode reader at the sorting zone.",
+				"unit": "code",
+				"value": "-",
+				"count": 0
+			},
+			{
+				"name": "S3",
+				"description": "Barcode reader at the exit.",
+				"unit": "code",
+				"value": "-",
+				"count": 0
+			}
+		],
+		"actuators": [
+			{
+				"name": "A1",
+				"description": "Diverts packages to bay 1,2 or still in the conveyor (do nothing).",
+				"unit": "state",
+				"value": "STRAIGHT"
+			}
+		]
+	}
+}
