@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Conveyor simulator</title>
+<style>
+:root {
+	--floor: #e6ebee; --panel: #f6f8f9; --steel: #38434d; --steel-2: #4b5963;
+	--card: #c99556; --card-edge: #9c6e35; --signal: #f0c33c; --hazard: #d4472a;
+	--ink: #1d252c; --muted: #5e6b75; --line: #c3ccd2; --tick: 200ms;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--floor); color: var(--ink); font: 15px/1.45 "Segoe UI", "Helvetica Neue", Arial, sans-serif; font-variant-numeric: tabular-nums; }
+header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 6px 24px; padding: 22px 28px 4px; }
+h1 { font-size: 22px; font-weight: 600; margin: 0; }
+#status { font-weight: 600; }
+#status::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: var(--muted); margin-right: 8px; }
+#status.running::before { background: var(--signal); box-shadow: 0 0 0 3px rgba(240,195,60,.35); }
+#status.done::before { background: var(--steel); }
+.hint { margin: 0; padding: 0 28px; color: var(--muted); }
+
+.scroll { overflow-x: auto; padding: 12px 28px 0; }
+.plant { position: relative; height: 380px; min-width: 980px; padding-left: 40px; }
+.line { position: absolute; left: 40px; right: 120px; top: 0; bottom: 0; }
+
+.belt { position: absolute; left: 0; right: 0; top: 190px; height: 44px; border-radius: 4px;
+	background: repeating-linear-gradient(90deg, var(--steel) 0 22px, var(--steel-2) 22px 24px); }
+.running .belt { animation: roll .3s linear infinite; }
+@keyframes roll { to { background-position-x: 24px; } }
+
+.sensor { position: absolute; top: 14px; height: 176px; width: 76px; margin-left: -38px; display: flex; flex-direction: column; align-items: center; }
+.sensor::after { content: ""; flex: 1; border-left: 2px dashed var(--line); }
+.cam { width: 76px; padding: 4px 0; text-align: center; background: var(--panel); border: 2px solid var(--steel); border-radius: 6px; font-weight: 600; font-size: 13px; transition: background .3s; }
+.cam small { display: block; font-weight: 400; font-size: 11px; color: var(--muted); }
+.sensor.flash .cam { background: var(--signal); transition: none; }
+
+.act { position: absolute; top: 190px; height: 44px; width: 0; }
+.arm { position: absolute; left: 0; top: 19px; width: 46px; height: 6px; border-radius: 3px; background: var(--hazard); transform-origin: 3px 3px; transition: transform .18s; }
+.arm.LEFT { transform: rotate(-42deg); }
+.arm.RIGHT { transform: rotate(42deg); }
+.aname { position: absolute; top: 50px; left: -30px; width: 60px; text-align: center; font-size: 13px; font-weight: 600; }
+.aname small { display: block; font-weight: 400; font-size: 11px; color: var(--muted); }
+
+.bay { position: absolute; width: 90px; height: 58px; margin-left: -45px; padding-top: 5px; text-align: center; background: var(--panel); border: 2px solid var(--line); border-radius: 6px; }
+.bay b { display: block; font-size: 20px; line-height: 24px; }
+.bay span { font-size: 11px; color: var(--muted); }
+.bay.up { top: 92px; }
+.bay.down { top: 300px; }
+.bay.end { right: 0; top: 168px; margin: 0; width: 104px; height: 90px; border-color: var(--hazard); padding-top: 14px; }
+
+.pkg { position: absolute; top: 200px; width: 36px; height: 24px; margin-left: -18px; background: var(--card); border: 2px solid var(--card-edge); border-radius: 3px; font-size: 10px; line-height: 20px; text-align: center; color: #3a2a12;
+	transition: left var(--tick) linear, top .6s ease-in, opacity .6s; }
+.pkg.out-up { top: 112px; opacity: 0; }
+.pkg.out-down { top: 318px; opacity: 0; }
+
+.info { display: grid; grid-template-columns: minmax(280px, 1fr) minmax(280px, 1fr); gap: 8px 40px; padding: 8px 28px 32px; }
+h2 { font-size: 15px; font-weight: 600; margin: 16px 0 6px; }
+table { border-collapse: collapse; width: 100%; max-width: 460px; }
+th, td { text-align: left; padding: 3px 10px 3px 0; border-bottom: 1px solid var(--line); }
+th { font-weight: 600; color: var(--muted); }
+#events { list-style: none; margin: 0; padding: 0; max-width: 520px; }
+#events li { padding: 2px 0; border-bottom: 1px solid var(--line); }
+#events time { color: var(--muted); margin-right: 10px; }
+@media (max-width: 800px) { .info { grid-template-columns: 1fr; } }
+@media (prefers-reduced-motion: reduce) { .running .belt { animation: none; } .arm { transition: none; } }
+</style>
+</head>
+<body>
+<header>
+	<h1>Conveyor simulator</h1>
+	<div id="status">Connecting to the server</div>
+</header>
+<p class="hint">Packages travel from left to right. A diversion to the left goes up, a diversion to the right goes down.</p>
+
+<div class="scroll">
+	<div id="plant" class="plant">
+		<div id="line" class="line"></div>
+		<div class="bay end"><b id="b-END">0</b><span>not diverted</span></div>
+	</div>
+</div>
+
+<div class="info">
+	<div>
+		<h2>Cameras</h2>
+		<table><thead><tr><th>Name</th><th>Last barcode</th><th>Readings</th></tr></thead><tbody id="tSensors"></tbody></table>
+		<h2>Diverters</h2>
+		<table><thead><tr><th>Name</th><th>State</th></tr></thead><tbody id="tActuators"></tbody></table>
+	</div>
+	<div>
+		<h2>Events</h2>
+		<ul id="events"></ul>
+	</div>
+</div>
+
+<script>
+var HOST = location.protocol.indexOf('http') === 0 ? location.host : 'localhost:8484';
+var plant = document.getElementById('plant');
+var line = document.getElementById('line');
+var statusEl = document.getElementById('status');
+var events = document.getElementById('events');
+var built = false, L = 0, lastTick = 0, lastAt = 0, pkgs = {}, lastCount = {};
+
+function el(tag, cls, html) {
+	var e = document.createElement(tag);
+	if (cls) e.className = cls;
+	if (html) e.innerHTML = html;
+	return e;
+}
+function pct(pos) { return (pos / L * 100) + '%'; }
+function byId(id) { return document.getElementById(id); }
+
+function log(text) {
+	events.insertBefore(el('li', '', '<time>' + new Date().toLocaleTimeString() + '</time>' + text), events.firstChild);
+	while (events.children.length > 16) events.lastChild.remove();
+}
+
+// Draws the layout from the first snapshot (positions come from resources.json)
+function build(s) {
+	L = s.length; pkgs = {}; lastCount = {};
+	line.innerHTML = '';
+	byId('tSensors').innerHTML = '';
+	byId('tActuators').innerHTML = '';
+	byId('b-END').textContent = '0';
+	line.appendChild(el('div', 'belt'));
+	s.sensors.forEach(function(x) {
+		var e = el('div', 'sensor', '<div class="cam">' + x.name + '<small id="v-' + x.name + '">-</small></div>');
+		e.id = 's-' + x.name; e.style.left = pct(x.position); line.appendChild(e);
+		byId('tSensors').appendChild(el('tr', '', '<td>' + x.name + '</td><td id="tv-' + x.name + '">-</td><td id="tc-' + x.name + '">0</td>'));
+	});
+	s.actuators.forEach(function(a) {
+		var e = el('div', 'act', '<div class="arm STRAIGHT"></div><div class="aname">' + a.name + '<small>straight</small></div>');
+		e.id = 'a-' + a.name; e.style.left = pct(a.position); line.appendChild(e);
+		byId('tActuators').appendChild(el('tr', '', '<td>' + a.name + '</td><td id="ta-' + a.name + '">straight</td>'));
+		[['up', 'LEFT'], ['down', 'RIGHT']].forEach(function(d) {
+			var b = el('div', 'bay ' + d[0], '<b id="b-' + a.name + '-' + d[1] + '">0</b><span>' + a.name + ' ' + d[1].toLowerCase() + '</span>');
+			b.style.left = pct(a.position); line.appendChild(b);
+		});
+	});
+	built = true;
+}
+
+function update(s) {
+	var now = Date.now();
+	if (!built || s.tick < lastTick) { build(s); log('Simulation started'); }
+	if (lastAt) plant.style.setProperty('--tick', Math.min(Math.max(now - lastAt, 20), 2000) + 'ms');
+	lastAt = now; lastTick = s.tick;
+
+	s.sensors.forEach(function(x) {
+		byId('v-' + x.name).textContent = x.value;
+		byId('tv-' + x.name).textContent = x.value;
+		byId('tc-' + x.name).textContent = x.count;
+		if (x.count > (lastCount[x.name] || 0)) {
+			var e = byId('s-' + x.name);
+			e.classList.add('flash');
+			setTimeout(function() { e.classList.remove('flash'); }, 350);
+		}
+		lastCount[x.name] = x.count;
+	});
+
+	s.actuators.forEach(function(a) {
+		byId('a-' + a.name).querySelector('.arm').className = 'arm ' + a.value;
+		byId('a-' + a.name).querySelector('small').textContent = a.value.toLowerCase();
+		byId('ta-' + a.name).textContent = a.value.toLowerCase();
+	});
+
+	var seen = {};
+	s.packages.forEach(function(p) {
+		var e = pkgs[p.barcode];
+		if (!e) { e = el('div', 'pkg', p.barcode.slice(-4)); line.appendChild(e); pkgs[p.barcode] = e; }
+		if (!e.leaving) e.style.left = pct(p.pos);
+		seen[p.barcode] = true;
+	});
+	Object.keys(pkgs).forEach(function(k) {
+		if (!seen[k] && !pkgs[k].leaving) { pkgs[k].remove(); delete pkgs[k]; }
+	});
+
+	Object.keys(s.bays).forEach(function(k) {
+		var b = byId('b-' + k);
+		if (b) b.textContent = s.bays[k];
+	});
+
+	plant.classList.toggle('running', !s.finished);
+	statusEl.className = s.finished ? 'done' : 'running';
+	statusEl.textContent = s.finished ? 'Unloading finished' : 'Unloading in progress';
+}
+
+function diverted(m) {
+	var e = pkgs[m.barcode];
+	if (e) {
+		e.leaving = true;
+		e.classList.add(m.direction == 'LEFT' ? 'out-up' : 'out-down');
+		setTimeout(function() { e.remove(); delete pkgs[m.barcode]; }, 700);
+	}
+	log(m.actuator + ' diverted ' + m.barcode + ' to the ' + m.direction.toLowerCase());
+}
+
+function connect() {
+	var ws = new WebSocket('ws://' + HOST);
+	ws.onopen = function() { statusEl.className = ''; statusEl.textContent = 'Connected, waiting for the unloading to start'; };
+	ws.onmessage = function(event) {
+		var m;
+		try { m = JSON.parse(event.data); } catch (e) {
+			if (/^(Sensor|Actuator) /.test(event.data)) log(event.data);
+			return;
+		}
+		if (m.type == 'belt') update(m);
+		else if (m.type == 'diverted') diverted(m);
+	};
+	ws.onclose = function() {
+		statusEl.className = '';
+		statusEl.textContent = 'Server not reachable, retrying';
+		setTimeout(connect, 1500);
+	};
+}
+connect();
+</script>
+</body>
+</html>
