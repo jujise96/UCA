@@ -1,0 +1,141 @@
+{
+  "conveyor": {
+    "name": "Conveyor API",
+    "description": "Data and statistics of the conveyor unloadings.",
+    "port": 8484,
+    "routes": [
+      {
+        "city": "Cadiz",
+        "actuator": "A1",
+        "side": "LEFT",
+        "courier": "R1"
+      },
+      {
+        "city": "San Fernando",
+        "actuator": "A1",
+        "side": "LEFT",
+        "courier": "R1"
+      },
+      {
+        "city": "Puerto Real",
+        "actuator": "A1",
+        "side": "LEFT",
+        "courier": "R2"
+      },
+      {
+        "city": "Chiclana de la Frontera",
+        "actuator": "A1",
+        "side": "RIGHT",
+        "courier": "R3"
+      },
+      {
+        "city": "Conil de la Frontera",
+        "actuator": "A1",
+        "side": "RIGHT",
+        "courier": "R3"
+      },
+      {
+        "city": "Barbate",
+        "actuator": "A1",
+        "side": "RIGHT",
+        "courier": "R4"
+      },
+      {
+        "city": "El Puerto de Santa Maria",
+        "actuator": "A2",
+        "side": "LEFT",
+        "courier": "R5"
+      },
+      {
+        "city": "Rota",
+        "actuator": "A2",
+        "side": "LEFT",
+        "courier": "R5"
+      },
+      {
+        "city": "Chipiona",
+        "actuator": "A2",
+        "side": "LEFT",
+        "courier": "R6"
+      },
+      {
+        "city": "Jerez de la Frontera",
+        "actuator": "A2",
+        "side": "RIGHT",
+        "courier": "R7"
+      },
+      {
+        "city": "Sanlucar de Barrameda",
+        "actuator": "A2",
+        "side": "RIGHT",
+        "courier": "R7"
+      },
+      {
+        "city": "Trebujena",
+        "actuator": "A2",
+        "side": "RIGHT",
+        "courier": "R8"
+      },
+      {
+        "city": "Medina Sidonia",
+        "actuator": "A3",
+        "side": "LEFT",
+        "courier": "R9"
+      },
+      {
+        "city": "Paterna de Rivera",
+        "actuator": "A3",
+        "side": "LEFT",
+        "courier": "R9"
+      },
+      {
+        "city": "Alcala de los Gazules",
+        "actuator": "A3",
+        "side": "LEFT",
+        "courier": "R10"
+      },
+      {
+        "city": "Benalup-Casas Viejas",
+        "actuator": "A3",
+        "side": "LEFT",
+        "courier": "R10"
+      },
+      {
+        "city": "Arcos de la Frontera",
+        "actuator": "A3",
+        "side": "RIGHT",
+        "courier": "R11"
+      },
+      {
+        "city": "Jedula",
+        "actuator": "A3",
+        "side": "RIGHT",
+        "courier": "R11"
+      },
+      {
+        "city": "San José del Valle",
+        "actuator": "A3",
+        "side": "RIGHT",
+        "courier": "R12"
+      },
+      {
+        "city": "Los Naveros",
+        "actuator": "A3",
+        "side": "RIGHT",
+        "courier": "R12"
+      }
+    ],
+    "manifest": {
+      "state": "IDLE",
+      "total": 0
+    },
+    "packages": [],
+    "sensors": {},
+    "actuators": {
+      "A1": "STRAIGHT",
+      "A2": "STRAIGHT",
+      "A3": "STRAIGHT"
+    },
+    "orders": []
+  }
+}
