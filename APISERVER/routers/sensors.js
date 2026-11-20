@@ -2,8 +2,7 @@ var express = require('express'),
 	router = express.Router(),
 	resources = require('./../resources/model');
 
-// GET /conveyor/sensors: last barcode and number of readings of every sensor
-// (it is filled by POST /conveyor/events with every reading)
+// GET /conveyor/sensors
 router.route('/').get(function(req, res) {
 	var sensors = resources.conveyor.sensors;
 	var list = [];

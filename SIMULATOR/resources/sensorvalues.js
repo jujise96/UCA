@@ -14,8 +14,8 @@ var queue = [];      // barcodes waiting to enter the belt
 var belt = [];       // packages on the belt: { barcode, pos }
 var armedUntil = {}; // actuator name -> tick when its order expires
 
-var ORDER_DELAY_CHANCE = 0.10; // % de las órdenes
-var ORDER_DELAY_MS = 1500;    // msegundo de delay
+var ORDER_DELAY_CHANCE = 0.5; // % de las órdenes
+var ORDER_DELAY_MS = 2000;    // msegundo de delay
 
 
 function byName(list, name) {

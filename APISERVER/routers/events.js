@@ -14,8 +14,7 @@ function findPackage(barcode) {
 	return undefined;
 }
 
-// Node-RED reports everything that happens as an event. The server keeps what is
-// needed to rebuild the screen and sends the event to the clients by WebSocket:
+
 //   { type: 'sensors',  sensor: 'S1', barcode: 'PKG-1003' }
 //   { type: 'order',    barcode: 'PKG-1003', actuator: 'A2', side: 'LEFT' }
 //   { type: 'actuator', name: 'A2', value: 'LEFT' }
