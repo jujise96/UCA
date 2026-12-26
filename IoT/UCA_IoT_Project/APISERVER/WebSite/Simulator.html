@@ -1,0 +1,436 @@
+<!DOCTYPE html>
+<html lang="en" data-bs-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Conveyor MonitorSim</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <style>
+    .belt-cell {
+      min-width: 96px;
+      vertical-align: middle;
+    }
+    .belt-pkg {
+      font-family: var(--bs-font-monospace);
+      font-size: 0.8rem;
+      padding: 0.25rem 0.45rem;
+      border-radius: 0.375rem;
+      display: inline-block;
+    }
+  </style>
+</head>
+<body class="bg-body-tertiary">
+  <div class="container py-4">
+    <!-- Header and status -->
+    <div class="d-flex flex-wrap justify-content-between align-items-center mb-4 pb-2 border-bottom">
+      <div>
+        <h1 class="h3 mb-0">Conveyor Belt Monitor</h1>
+        <small class="text-body-secondary">Real-time updates via WebSocket from the REST API</small>
+      </div>
+      <div class="d-flex align-items-center gap-2 mt-2 mt-sm-0">
+        <span id="wsBadge" class="badge text-bg-secondary">WS: Disconnected</span>
+        <span id="manifestBadge" class="badge text-bg-info">Status: IDLE (0 pkgs)</span>
+      </div>
+    </div>
+
+    <!-- Belt emulated as a table -->
+    <div class="card shadow-sm mb-4">
+      <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2 fw-semibold">
+        <span>Conveyor Belt (Table View)</span>
+        <small class="text-body-secondary fw-normal">Entry → Sensors / Diverters → Exit</small>
+      </div>
+      <div class="card-body p-0">
+        <div class="table-responsive">
+          <table class="table table-bordered table-sm text-center mb-0 align-middle" id="beltTable">
+            <thead class="table-dark">
+              <tr id="beltHeaderRow">
+                <th class="text-start">Row</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr id="beltNameRow">
+                <th class="text-start">Name</th>
+              </tr>
+              <tr id="beltDataRow">
+                <th class="text-start">Data</th>
+              </tr>
+              <tr id="beltOrdersRow">
+                <th class="text-start">Orders</th>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+      <div class="card-footer small text-body-secondary">
+        Data shows the latest read barcode for sensors and the actuator direction (Straight, Left, Right) for diverters.
+      </div>
+    </div>
+
+    <!-- Divert orders and Event log -->
+    <div class="row g-3 mb-4">
+      <!-- Latest orders -->
+      <div class="col-lg-7">
+        <div class="card h-100 shadow-sm">
+          <div class="card-header fw-semibold">Latest Divert Orders</div>
+          <div class="card-body p-0">
+            <div class="table-responsive">
+              <table class="table table-sm table-striped mb-0">
+                <thead>
+                  <tr>
+                    <th>Package</th>
+                    <th>Destination</th>
+                    <th>Diverter</th>
+                    <th>Side</th>
+                    <th>Courier</th>
+                  </tr>
+                </thead>
+                <tbody id="ordersBody">
+                  <tr><td colspan="5" class="text-center text-body-secondary py-3">Waiting for orders...</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Live log -->
+      <div class="col-lg-5">
+        <div class="card h-100 shadow-sm">
+          <div class="card-header fw-semibold">Event Log (POST /events)</div>
+          <ul id="eventLog" class="list-group list-group-flush small" style="max-height: 260px; overflow-y: auto;">
+            <li class="list-group-item text-body-secondary">Starting connection...</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+
+    <!-- Analysis button (GET /conveyor/stats) -->
+    <div class="card shadow-sm mb-4">
+      <div class="card-body d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <div>
+          <h2 class="h5 mb-1">Unloading Analysis</h2>
+          <p class="text-body-secondary small mb-0">Fetch statistical summary of deliveries, incidents, and couriers (<code>GET /conveyor/stats</code>).</p>
+        </div>
+        <button id="btnStats" class="btn btn-primary" onclick="fetchStats()">Get Analysis</button>
+      </div>
+      <div id="statsContainer" class="card-footer d-none"></div>
+    </div>
+  </div>
+
+  <script>
+    const HOST = location.protocol.startsWith('http') ? location.host : 'localhost:8484';
+    const API_BASE = `http://${HOST}/conveyor`;
+
+    const BELT_SEGMENTS = [
+      { id: 'S0', label: 'Entry (S0)', sensor: 'S0', actuator: null },
+      { id: 'S1', label: 'Read 1 (S1)', sensor: 'S1', actuator: null },
+      { id: 'A1', label: 'Diverter A1', sensor: null, actuator: 'A1' },
+      { id: 'S2', label: 'Read 2 (S2)', sensor: 'S2', actuator: null },
+      { id: 'A2', label: 'Diverter A2', sensor: null, actuator: 'A2' },
+      { id: 'S3', label: 'Read 3 (S3)', sensor: 'S3', actuator: null },
+      { id: 'A3', label: 'Diverter A3', sensor: null, actuator: 'A3' },
+      { id: 'S4', label: 'Exit/End (S4)', sensor: 'S4', actuator: null }
+    ];
+
+    const DIRECTION_LABELS = {
+      STRAIGHT: 'Straight',
+      LEFT: 'Left',
+      RIGHT: 'Right'
+    };
+
+    const state = {
+      manifest: { state: 'IDLE', total: 0 },
+      sensors: {},
+      actuators: { A1: 'STRAIGHT', A2: 'STRAIGHT', A3: 'STRAIGHT' },
+      orders: [],
+      beltPositions: {}
+    };
+
+    function placePackageOnSegment(segmentId, info) {
+      if (!segmentId || !info || !info.barcode) return;
+      for (const key of Object.keys(state.beltPositions)) {
+        if (state.beltPositions[key]?.barcode === info.barcode) {
+          delete state.beltPositions[key];
+        }
+      }
+      state.beltPositions[segmentId] = {
+        barcode: info.barcode,
+        city: info.city || '',
+        side: info.side || '',
+        courier: info.courier || '',
+        updatedAt: Date.now()
+      };
+    }
+
+    function addLog(msg, badgeClass = 'text-bg-secondary', tag = 'INFO') {
+      const ul = document.getElementById('eventLog');
+      if (ul.children.length === 1 && ul.firstElementChild.textContent === 'Starting connection...') {
+        ul.innerHTML = '';
+      }
+      const li = document.createElement('li');
+      li.className = 'list-group-item d-flex justify-content-between align-items-start gap-2';
+      li.innerHTML = `
+        <span><span class="badge ${badgeClass} me-1">${tag}</span> ${msg}</span>
+        <small class="text-body-secondary text-nowrap">${new Date().toLocaleTimeString()}</small>
+      `;
+      ul.prepend(li);
+      while (ul.children.length > 20) ul.lastElementChild.remove();
+    }
+
+    function getDirectionText(val) {
+      const upper = String(val || 'STRAIGHT').toUpperCase();
+      return DIRECTION_LABELS[upper] || 'Straight';
+    }
+
+    function renderBeltTable() {
+      const headerRow = document.getElementById('beltHeaderRow');
+      const nameRow = document.getElementById('beltNameRow');
+      const dataRow = document.getElementById('beltDataRow');
+      const ordersRow = document.getElementById('beltOrdersRow');
+
+      headerRow.innerHTML = '<th class="text-start">Row</th>' + BELT_SEGMENTS.map(seg =>
+        `<th class="belt-cell">${seg.label}</th>`
+      ).join('');
+
+      const actColors = { STRAIGHT: 'text-bg-secondary', LEFT: 'text-bg-primary', RIGHT: 'text-bg-info' };
+      nameRow.innerHTML = '<th class="text-start">Name</th>' + BELT_SEGMENTS.map(seg => {
+        if (seg.sensor) {
+          const s = state.sensors[seg.sensor];
+          return `<td class="belt-cell">
+            <div class="fw-semibold">${seg.sensor}</div>
+            <small class="text-body-secondary">Reads: ${s ? s.count : 0}</small>
+          </td>`;
+        }
+        if (seg.actuator) {
+          const val = String(state.actuators[seg.actuator] || 'STRAIGHT').toUpperCase();
+          return `<td class="belt-cell">
+            <span class="badge ${actColors[val] || 'text-bg-secondary'}">${seg.actuator}: ${getDirectionText(val)}</span>
+          </td>`;
+        }
+        return '<td class="belt-cell text-body-secondary">-</td>';
+      }).join('');
+
+      dataRow.innerHTML = '<th class="text-start">Data</th>' + BELT_SEGMENTS.map(seg => {
+        if (seg.sensor) {
+          const sensorData = state.sensors[seg.sensor];
+          const pkg = state.beltPositions[seg.id];
+          const barcode = (sensorData && sensorData.barcode) || (pkg && pkg.barcode) || '';
+          if (!barcode) return '<td class="belt-cell text-body-secondary">Empty</td>';
+          return `<td class="belt-cell">
+            <span class="belt-pkg text-bg-success fw-semibold">${barcode}</span>
+          </td>`;
+        }
+        if (seg.actuator) {
+          const val = String(state.actuators[seg.actuator] || 'STRAIGHT').toUpperCase();
+          const badgeClass = actColors[val] || 'text-bg-secondary';
+          return `<td class="belt-cell">
+            <span class="badge ${badgeClass}">${getDirectionText(val)}</span>
+          </td>`;
+        }
+        return '<td class="belt-cell text-body-secondary">-</td>';
+      }).join('');
+
+      ordersRow.innerHTML = '<th class="text-start">Orders</th>' + BELT_SEGMENTS.map(seg => {
+        const matchingOrders = state.orders.filter(o =>
+          (seg.actuator && o.actuator === seg.actuator) ||
+          (seg.sensor && `S${String(o.actuator || '').replace('A', '')}` === seg.sensor)
+        );
+        const lastOrder = matchingOrders[matchingOrders.length - 1];
+        if (!lastOrder) return '<td class="belt-cell text-body-secondary">-</td>';
+        return `<td class="belt-cell">
+          <div><code>${lastOrder.barcode}</code></div>
+          <small class="badge text-bg-dark">${lastOrder.actuator} · ${lastOrder.side}</small>
+        </td>`;
+      }).join('');
+    }
+
+    function renderManifest() {
+      const badge = document.getElementById('manifestBadge');
+      const colors = { IDLE: 'text-bg-secondary', RUNNING: 'text-bg-warning', FINISHED: 'text-bg-success' };
+      badge.className = `badge ${colors[state.manifest.state] || 'text-bg-info'}`;
+      badge.textContent = `Status: ${state.manifest.state} (${state.manifest.total} pkgs)`;
+    }
+
+    function renderOrders() {
+      const tbody = document.getElementById('ordersBody');
+      if (!state.orders.length) {
+        tbody.innerHTML = '<tr><td colspan="5" class="text-center text-body-secondary py-3">Waiting for orders...</td></tr>';
+        renderBeltTable();
+        return;
+      }
+      tbody.innerHTML = [...state.orders].reverse().map(o => `
+        <tr>
+          <td><code>${o.barcode}</code></td>
+          <td>${o.city || '-'}</td>
+          <td><span class="badge text-bg-dark">${o.actuator}</span></td>
+          <td>${o.side}</td>
+          <td>${o.courier || '-'}</td>
+        </tr>
+      `).join('');
+      renderBeltTable();
+    }
+
+    function connectWS() {
+      const wsBadge = document.getElementById('wsBadge');
+      const ws = new WebSocket(`ws://${HOST}`);
+
+      ws.onopen = () => {
+        wsBadge.className = 'badge text-bg-success';
+        wsBadge.textContent = 'WS: Connected';
+        addLog('Connected to WebSocket server', 'text-bg-success', 'WS');
+      };
+
+      ws.onmessage = (ev) => {
+        const data = JSON.parse(ev.data);
+
+        if (data.type === 'snapshot') {
+          state.manifest = data.manifest || state.manifest;
+          state.sensors = data.sensors || {};
+          state.actuators = data.actuators || state.actuators;
+          state.orders = data.orders || [];
+          state.beltPositions = {};
+          Object.entries(state.sensors).forEach(([sensorName, sInfo]) => {
+            if (sInfo && sInfo.barcode) {
+              placePackageOnSegment(sensorName, { barcode: sInfo.barcode });
+            }
+          });
+          renderManifest();
+          renderOrders();
+          addLog('Initial state synced', 'text-bg-info', 'SNAPSHOT');
+        }
+        else if (data.type === 'manifest') {
+          state.manifest = { state: data.state, total: data.total };
+          state.sensors = {};
+          state.orders = [];
+          state.beltPositions = {};
+          document.getElementById('statsContainer').classList.add('d-none');
+          renderManifest();
+          renderOrders();
+          addLog(`New manifest received (${data.total} packages)`, 'text-bg-warning', 'MANIFEST');
+        }
+        else if (data.type === 'sensors') {
+          state.sensors[data.sensor] = { barcode: data.barcode, count: data.count };
+          if (data.barcode) {
+            placePackageOnSegment(data.sensor, { barcode: data.barcode });
+          }
+          renderBeltTable();
+          addLog(`Sensor <b>${data.sensor}</b> read <code>${data.barcode}</code>`, 'text-bg-secondary', 'SENSOR');
+        }
+        else if (data.type === 'order') {
+          state.orders.push(data);
+          if (state.orders.length > 12) state.orders.shift();
+          if (data.actuator && data.barcode) {
+            placePackageOnSegment(data.actuator, data);
+          }
+          renderOrders();
+          addLog(`Order: <code>${data.barcode}</code> → <b>${data.actuator}</b> (${data.side})`, 'text-bg-primary', 'ORDER');
+        }
+        else if (data.type === 'actuator') {
+          state.actuators[data.name] = data.value;
+          renderBeltTable();
+          addLog(`Diverter <b>${data.name}</b> set to <b>${getDirectionText(data.value)}</b>`, 'text-bg-info', 'ACTUATOR');
+        }
+        else if (data.type === 'finished') {
+          state.manifest.state = 'FINISHED';
+          state.beltPositions = {};
+          renderManifest();
+          renderBeltTable();
+          addLog('Unloading finished. You can now fetch the analysis.', 'text-bg-success', 'FINISHED');
+        }
+      };
+
+      ws.onclose = () => {
+        wsBadge.className = 'badge text-bg-danger';
+        wsBadge.textContent = 'WS: Reconnecting...';
+        setTimeout(connectWS, 2000);
+      };
+    }
+
+    async function fetchStats() {
+      const container = document.getElementById('statsContainer');
+      const btn = document.getElementById('btnStats');
+      btn.disabled = true;
+      btn.textContent = 'Loading...';
+
+      try {
+        const res = await fetch(`${API_BASE}/stats`);
+        const stats = await res.json();
+
+        const couriersRows = stats.couriers
+          .filter(c => c.assigned > 0 || c.delivered > 0)
+          .map(c => `<tr><td>${c.name}</td><td>${c.actuator} (${c.side})</td><td>${c.assigned}</td><td>${c.delivered}</td></tr>`)
+          .join('') || '<tr><td colspan="4" class="text-center text-body-secondary">No assigned packages</td></tr>';
+
+        const problemsRows = stats.problems.length
+          ? stats.problems.map(p => `
+              <tr>
+                <td><code>${p.barcode}</code></td>
+                <td><span class="badge ${p.outcome === 'INCIDENT' ? 'text-bg-warning' : 'text-bg-danger'}">${p.outcome}</span></td>
+                <td>${p.city}</td>
+                <td>${p.lastSensor || 'None'}</td>
+                <td>${p.planned}</td>
+              </tr>`).join('')
+          : '<tr><td colspan="5" class="text-center text-success">No incidents or lost packages</td></tr>';
+
+        container.innerHTML = `
+          <div class="alert alert-secondary py-2 mb-3">
+            Manifest status: <strong>${stats.state}</strong> | Total packages: <strong>${stats.total}</strong>
+          </div>
+          <div class="row g-2 text-center mb-3">
+            <div class="col-6 col-md-3">
+              <div class="p-2 border rounded bg-body">
+                <div class="small text-body-secondary">Delivered</div>
+                <div class="fs-5 fw-bold text-success">${stats.delivered.count} (${stats.delivered.percent}%)</div>
+              </div>
+            </div>
+            <div class="col-6 col-md-3">
+              <div class="p-2 border rounded bg-body">
+                <div class="small text-body-secondary">Incidents (S4)</div>
+                <div class="fs-5 fw-bold text-warning">${stats.incidents.count} (${stats.incidents.percent}%)</div>
+              </div>
+            </div>
+            <div class="col-6 col-md-3">
+              <div class="p-2 border rounded bg-body">
+                <div class="small text-body-secondary">Lost</div>
+                <div class="fs-5 fw-bold text-danger">${stats.lost.count} (${stats.lost.percent}%)</div>
+              </div>
+            </div>
+            <div class="col-6 col-md-3">
+              <div class="p-2 border rounded bg-body">
+                <div class="small text-body-secondary">Pending</div>
+                <div class="fs-5 fw-bold">${stats.pending.count}</div>
+              </div>
+            </div>
+          </div>
+
+          <h3 class="h6 mt-3">Courier Performance</h3>
+          <div class="table-responsive mb-3">
+            <table class="table table-sm table-bordered mb-0">
+              <thead><tr><th>Courier</th><th>Route</th><th>Assigned</th><th>Delivered</th></tr></thead>
+              <tbody>${couriersRows}</tbody>
+            </table>
+          </div>
+
+          <h3 class="h6">Incidents and Lost Packages</h3>
+          <div class="table-responsive">
+            <table class="table table-sm table-bordered mb-0">
+              <thead><tr><th>Package</th><th>Outcome</th><th>City</th><th>Last Sensor</th><th>Planned</th></tr></thead>
+              <tbody>${problemsRows}</tbody>
+            </table>
+          </div>
+        `;
+        container.classList.remove('d-none');
+      } catch (err) {
+        container.innerHTML = `<div class="alert alert-danger mb-0">Failed to load statistics: ${err.message}</div>`;
+        container.classList.remove('d-none');
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Get Analysis';
+      }
+    }
+
+    renderBeltTable();
+    connectWS();
+  </script>
+</body>
+</html>

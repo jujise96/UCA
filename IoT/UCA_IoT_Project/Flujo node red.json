@@ -1,0 +1,292 @@
+[
+    {
+        "id": "tab_conveyor_simple",
+        "type": "tab",
+        "label": "Conveyor",
+        "disabled": false,
+        "info": "Logic of the conveyor. The orders to the diverters go by MQTT; everything that happens is sent to the REST server (api-server) with POST requests. The REST server does the analysis.",
+        "env": []
+    },
+    {
+        "id": "c1",
+        "type": "comment",
+        "z": "tab_conveyor_simple",
+        "name": "1. Manifest",
+        "info": "The simulator publishes the list of packages once. It is sent as it is to POST /conveyor/manifests; the REST server plans every package (diverter, side, courier) and answers with the plan.",
+        "x": 150,
+        "y": 40,
+        "wires": []
+    },
+    {
+        "id": "in_manifest",
+        "type": "mqtt in",
+        "z": "tab_conveyor_simple",
+        "name": "manifest",
+        "topic": "conveyor/manifest",
+        "qos": "0",
+        "datatype": "json",
+        "broker": "brk_mosquitto_local",
+        "nl": false,
+        "rap": true,
+        "rh": 0,
+        "inputs": 0,
+        "x": 140,
+        "y": 100,
+        "wires": [
+            [
+                "http_manifest"
+            ]
+        ]
+    },
+    {
+        "id": "http_manifest",
+        "type": "http request",
+        "z": "tab_conveyor_simple",
+        "name": "POST manifests",
+        "method": "POST",
+        "ret": "obj",
+        "paytoqs": "ignore",
+        "url": "http://localhost:8484/conveyor/manifests",
+        "tls": "",
+        "persist": false,
+        "proxy": "",
+        "insecureHTTPParser": false,
+        "authType": "",
+        "senderr": false,
+        "headers": [],
+        "x": 380,
+        "y": 100,
+        "wires": [
+            [
+                "fn_plan"
+            ]
+        ]
+    },
+    {
+        "id": "fn_plan",
+        "type": "function",
+        "z": "tab_conveyor_simple",
+        "name": "Store plan",
+        "func": "// The REST server answers with the plan of every package:\n// [ { barcode, city, actuator, side, courier }, ... ]\nvar list = msg.payload;\n\nif (Array.isArray(list) === false) {\n    node.warn('The REST server did not answer with the plan');\n    return null;\n}\n\n// Table: barcode -> plan of the package\nvar plan = {};\n\nfor (var i = 0; i < list.length; i++) {\n    plan[list[i].barcode] = list[i];\n}\n\nflow.set('plan', plan);\n\nnode.status({ fill: 'green', shape: 'dot', text: list.length + ' packages' });\n\nreturn null;\n",
+        "outputs": 0,
+        "timeout": "",
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 590,
+        "y": 100,
+        "wires": []
+    },
+    {
+        "id": "c2",
+        "type": "comment",
+        "z": "tab_conveyor_simple",
+        "name": "2. Decision",
+        "info": "Sensors S1..S3 look at a package that is about to reach A1..A3. If that diverter is the one planned for the package, the order is published by MQTT (the simulator obeys) and also sent to the REST server.",
+        "x": 150,
+        "y": 170,
+        "wires": []
+    },
+    {
+        "id": "in_sensors",
+        "type": "mqtt in",
+        "z": "tab_conveyor_simple",
+        "name": "sensors",
+        "topic": "conveyor/sensors/#",
+        "qos": "0",
+        "datatype": "json",
+        "broker": "brk_mosquitto_local",
+        "nl": false,
+        "rap": true,
+        "rh": 0,
+        "inputs": 0,
+        "x": 150,
+        "y": 240,
+        "wires": [
+            [
+                "fn_decide",
+                "fn_event"
+            ]
+        ]
+    },
+    {
+        "id": "fn_decide",
+        "type": "function",
+        "z": "tab_conveyor_simple",
+        "name": "Decide",
+        "func": "// The topic is conveyor/sensors/S1\nvar topicParts = msg.topic.split('/');\nvar sensorName = topicParts[2];\n\n// S1 looks at the packages about to reach A1, S2 at A2 and S3 at A3\nvar sensorNumber = parseInt(sensorName.substring(1));\n\nif (sensorNumber < 1 || sensorNumber > 3) {\n    // S0 and S4 only read, they never decide\n    return null;\n}\n\nvar plan = flow.get('plan');\n\nif (plan === undefined) {\n    node.warn('The plan has not arrived yet');\n    return null;\n}\n\nvar barcode = msg.payload.value;\nvar packageData = plan[barcode];\n\nif (packageData === undefined) {\n    node.warn('Barcode not found in the plan: ' + barcode);\n    return null;\n}\n\n// If the diverter planned for this package is further on, nothing to do yet\nif (packageData.actuator !== 'A' + sensorNumber) {\n    return null;\n}\n\n// Output 1: the order for the diverter (MQTT)\nvar order = {};\norder.topic = 'conveyor/actuators/' + packageData.actuator + '/cmd';\norder.payload = { value: packageData.side };\n\n// Output 2: the same order, for the REST server\nvar event = {};\nevent.payload = {\n    type: 'order',\n    barcode: barcode,\n    actuator: packageData.actuator,\n    side: packageData.side\n};\n\nreturn [order, event];\n",
+        "outputs": 2,
+        "timeout": "",
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 380,
+        "y": 240,
+        "wires": [
+            [
+                "out_cmd",
+                "dbg_orders"
+            ],
+            [
+                "http_event"
+            ]
+        ]
+    },
+    {
+        "id": "out_cmd",
+        "type": "mqtt out",
+        "z": "tab_conveyor_simple",
+        "name": "orders",
+        "topic": "",
+        "qos": "0",
+        "retain": "false",
+        "respTopic": "",
+        "contentType": "",
+        "userProps": "",
+        "correl": "",
+        "expiry": "",
+        "broker": "brk_mosquitto_local",
+        "x": 570,
+        "y": 200,
+        "wires": []
+    },
+    {
+        "id": "dbg_orders",
+        "type": "debug",
+        "z": "tab_conveyor_simple",
+        "name": "orders",
+        "active": true,
+        "tosidebar": true,
+        "console": false,
+        "tostatus": false,
+        "complete": "true",
+        "targetType": "full",
+        "statusVal": "",
+        "statusType": "auto",
+        "x": 570,
+        "y": 260,
+        "wires": []
+    },
+    {
+        "id": "c3",
+        "type": "comment",
+        "z": "tab_conveyor_simple",
+        "name": "3. Events for the REST server",
+        "info": "Sensor readings, changes of state of the diverters and the end of the unloading are sent to POST /conveyor/events. The REST server stores what it needs, sends it to the web client by WebSocket and, when the unloading is over, does the analysis.",
+        "x": 150,
+        "y": 320,
+        "wires": []
+    },
+    {
+        "id": "in_diverters",
+        "type": "mqtt in",
+        "z": "tab_conveyor_simple",
+        "name": "diverters",
+        "topic": "conveyor/actuators/+",
+        "qos": "0",
+        "datatype": "json",
+        "broker": "brk_mosquitto_local",
+        "nl": false,
+        "rap": true,
+        "rh": 0,
+        "inputs": 0,
+        "x": 140,
+        "y": 380,
+        "wires": [
+            [
+                "fn_event"
+            ]
+        ]
+    },
+    {
+        "id": "in_status",
+        "type": "mqtt in",
+        "z": "tab_conveyor_simple",
+        "name": "status",
+        "topic": "conveyor/status",
+        "qos": "0",
+        "datatype": "json",
+        "broker": "brk_mosquitto_local",
+        "nl": false,
+        "rap": true,
+        "rh": 0,
+        "inputs": 0,
+        "x": 150,
+        "y": 440,
+        "wires": [
+            [
+                "fn_event"
+            ]
+        ]
+    },
+    {
+        "id": "fn_event",
+        "type": "function",
+        "z": "tab_conveyor_simple",
+        "name": "Build event",
+        "func": "// The topic tells what happened: conveyor/sensors/S1, conveyor/actuators/A1 or conveyor/status\nvar topicParts = msg.topic.split('/');\nvar kind = topicParts[1];\n\nif (kind === 'sensors') {\n    msg.payload = { type: 'sensors', sensor: topicParts[2], barcode: msg.payload.value };\n    return msg;\n}\n\nif (kind === 'actuators') {\n    msg.payload = { type: 'actuator', name: topicParts[2], value: msg.payload.value };\n    return msg;\n}\n\nif (kind === 'status' && msg.payload.value === 'FINISHED') {\n    // The belt is empty: the REST server does the analysis\n    msg.payload = { type: 'finished' };\n    return msg;\n}\n\nreturn null;\n",
+        "outputs": 1,
+        "timeout": "",
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 370,
+        "y": 380,
+        "wires": [
+            [
+                "http_event"
+            ]
+        ]
+    },
+    {
+        "id": "http_event",
+        "type": "http request",
+        "z": "tab_conveyor_simple",
+        "name": "POST events",
+        "method": "POST",
+        "ret": "txt",
+        "paytoqs": "ignore",
+        "url": "http://localhost:8484/conveyor/events",
+        "tls": "",
+        "persist": false,
+        "proxy": "",
+        "insecureHTTPParser": false,
+        "authType": "",
+        "senderr": false,
+        "headers": [],
+        "x": 590,
+        "y": 340,
+        "wires": [
+            []
+        ]
+    },
+    {
+        "id": "brk_mosquitto_local",
+        "type": "mqtt-broker",
+        "name": "Mosquitto local",
+        "broker": "localhost",
+        "port": "1883",
+        "clientid": "",
+        "autoConnect": true,
+        "usetls": false,
+        "protocolVersion": "4",
+        "keepalive": "60",
+        "cleansession": true,
+        "birthTopic": "",
+        "birthQos": "0",
+        "birthPayload": "",
+        "birthMsg": {},
+        "closeTopic": "",
+        "closeQos": "0",
+        "closePayload": "",
+        "closeMsg": {},
+        "willTopic": "",
+        "willQos": "0",
+        "willPayload": "",
+        "willMsg": {},
+        "sessionExpiry": ""
+    }
+]

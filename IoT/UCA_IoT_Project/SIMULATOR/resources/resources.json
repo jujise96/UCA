@@ -1,0 +1,79 @@
+{
+	"conveyor": {
+		"name": "servurg",
+		"description": "sensors and actuators.",
+		"port": 8484,
+		"belt": {
+			"tickMs": 100,
+			"length": 52,
+			"gapTicks": 15,
+			"orderWindow": 12
+		},
+		"sensors": [
+			{
+				"name": "S0",
+				"description": "Entry camera: a package enters the belt.",
+				"unit": "code",
+				"value": "-",
+				"position": 0,
+				"count": 0
+			},
+			{
+				"name": "S1",
+				"description": "Camera before A1: package about to reach A1.",
+				"unit": "code",
+				"value": "-",
+				"position": 6,
+				"count": 0
+			},
+			{
+				"name": "S2",
+				"description": "Camera before A2: package about to reach A2.",
+				"unit": "code",
+				"value": "-",
+				"position": 20,
+				"count": 0
+			},
+			{
+				"name": "S3",
+				"description": "Camera before A3: package about to reach A3.",
+				"unit": "code",
+				"value": "-",
+				"position": 34,
+				"count": 0
+			},
+			{
+				"name": "S4",
+				"description": "Last camera: packages that were not diverted (incident bay).",
+				"unit": "code",
+				"value": "-",
+				"position": 50,
+				"count": 0
+			}
+		],
+		"actuators": [
+			{
+				"name": "A1",
+				"description": "Diverter 1 (left, right or straight).",
+				"unit": "state",
+				"value": "STRAIGHT",
+				"position": 14
+			},
+			{
+				"name": "A2",
+				"description": "Diverter 2 (left, right or straight).",
+				"unit": "state",
+				"value": "STRAIGHT",
+				"position": 28
+			},
+			{
+				"name": "A3",
+				"description": "Diverter 3 (left, right or straight).",
+				"unit": "state",
+				"value": "STRAIGHT",
+				"position": 42
+			}
+		],
+		"packages": []
+	}
+}
