@@ -301,6 +301,7 @@
         else if (data.type === 'manifest') {
           state.manifest = { state: data.state, total: data.total };
           state.sensors = {};
+          state.actuators = { A1: 'STRAIGHT', A2: 'STRAIGHT', A3: 'STRAIGHT' };
           state.orders = [];
           state.beltPositions = {};
           document.getElementById('statsContainer').classList.add('d-none');

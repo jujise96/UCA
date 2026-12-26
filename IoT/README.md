@@ -21,8 +21,8 @@ Asignatura optativa del itinerario de Transformación Digital centrada en el Int
 
 | Proyecto | Descripción | Enlace |
 | --- | --- | --- |
-| `UCA_IoT` | Proyecto de la asignatura Internet de las Cosas | [UCA_IoT/](UCA_IoT/) |
-| `UCA_IoT_Project` | Proyecto de la asignatura Internet de las Cosas | [UCA_IoT_Project/](UCA_IoT_Project/) |
+| `UCA_IoT` | Prácticas de la asignatura: servidores REST y ejemplos de callbacks | [UCA_IoT/](UCA_IoT/) |
+| `UCA_IoT_Project` | Simulador de cinta transportadora con MQTT, Node-RED, API REST/WebSocket y panel web | [UCA_IoT_Project/](UCA_IoT_Project/) · [README](UCA_IoT_Project/README.md) |
 
 ## Contenido de la carpeta
 

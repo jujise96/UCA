@@ -50,6 +50,12 @@ router.route('/').post(function(req, res) {
 		if (event.barcode === undefined || event.actuator === undefined || event.side === undefined) {
 			return res.status(400).send('barcode, actuator and side are required');
 		}
+		if (conveyor.actuators[event.actuator] === undefined) {
+			return res.status(404).send('Actuator not found');
+		}
+		if (event.side !== 'LEFT' && event.side !== 'RIGHT') {
+			return res.status(400).send('side must be LEFT or RIGHT');
+		}
 
 		// The city and the courier come from the plan of the package
 		var orderPackage = findPackage(event.barcode);

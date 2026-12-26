@@ -37,6 +37,9 @@ router.route('/').post(function(req, res) {
 	conveyor.packages.length = 0;
 	conveyor.orders.length = 0;
 	conveyor.sensors = {};
+	for (var actuator in conveyor.actuators) {
+		conveyor.actuators[actuator] = 'STRAIGHT';
+	}
 
 	for (var j = 0; j < list.length; j++) {
 		var route = findRoute(list[j].value);
